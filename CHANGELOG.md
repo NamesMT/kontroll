@@ -1,6 +1,38 @@
 # Changelog
 
 
+## v1.2.3
+
+[compare changes](https://github.com/NamesMT/kontroll/compare/v1.2.1...v1.2.3)
+
+### 🩹 Fixes
+
+- **release:** Validate canonical versions and order prereleases with semver ([80923ee](https://github.com/NamesMT/kontroll/commit/80923ee))
+- **release:** Validate notes before pushing the commit and tag atomically ([4c2a734](https://github.com/NamesMT/kontroll/commit/4c2a734))
+- Preserve replacement timers when earlier callbacks finish ([97f5086](https://github.com/NamesMT/kontroll/commit/97f5086))
+- Scope cancellation to timer instances and preserve late throttle calls ([98d4f3a](https://github.com/NamesMT/kontroll/commit/98d4f3a))
+- Rebuild distribution files when packing local tarballs ([13b1701](https://github.com/NamesMT/kontroll/commit/13b1701))
+- Mark GitHub prereleases and publish them to npm next ([18ea806](https://github.com/NamesMT/kontroll/commit/18ea806))
+
+### 📖 Documentation
+
+- Add the working-method, conciseness and user-docs rules ([3fc2c0e](https://github.com/NamesMT/kontroll/commit/3fc2c0e))
+- Drop an invented <details> spoiler rule from AGENTS.md ([5fff2f3](https://github.com/NamesMT/kontroll/commit/5fff2f3))
+- Add the three-tier docs convention ([3abd0da](https://github.com/NamesMT/kontroll/commit/3abd0da))
+- **agent:** Canonical section names and order, and the method inline ([dcd9ee0](https://github.com/NamesMT/kontroll/commit/dcd9ee0))
+- **agents:** Bound code-comment length, not just its topic ([db7acf0](https://github.com/NamesMT/kontroll/commit/db7acf0))
+- Re-baseline agent docs onto canonical blocks ([50f245e](https://github.com/NamesMT/kontroll/commit/50f245e))
+
+### ✅ Tests
+
+- **release:** Distinguish invalid versions from non-increasing updates ([fa66880](https://github.com/NamesMT/kontroll/commit/fa66880))
+
+### ❤️ Contributors
+
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+- Codex
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+
 ## v1.2.1
 
 [compare changes](https://github.com/NamesMT/kontroll/compare/v1.2.0...v1.2.1)
