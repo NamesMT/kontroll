@@ -1,6 +1,6 @@
 import { setTimeout } from 'node:timers/promises'
 import { clear, countdown, debounce, getInstance, throttle } from '#src/index.js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 // Note: JS timers are not 100% accurate, so the tests use generous wait margins
 // (e.g. `await setTimeout(110)` for a 100 ms countdown) and unique keys per test
@@ -222,4 +222,31 @@ describe('advanced', () => {
     throttle(100, makeIncreaseBy(1), { key: 'advanced-throttle-trailing' }) // drop throttle +1
     expect(maybeIncreased).toBe(shadowValue + 1 + 2)
   })
+})
+
+it('treats inherited object names as available timer keys', () => {
+  expect(getInstance('constructor')).toBeUndefined()
+  const cancel = countdown(500, () => {}, { key: 'constructor' })
+  expect(getInstance('constructor')?.timer).toBeDefined()
+  cancel()
+})
+
+it('does not let a completed callback cancel a replacement timer', async () => {
+  vi.useFakeTimers()
+  const key = Symbol('reused')
+  try {
+    const task = Promise.withResolvers<void>()
+    countdown(1, () => task.promise, { key })
+    await vi.advanceTimersByTimeAsync(1)
+    clear(key)
+    const next = vi.fn()
+    countdown(10, next, { key })
+    task.resolve()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(next).toHaveBeenCalledOnce()
+  }
+  finally {
+    clear(key)
+    vi.useRealTimers()
+  }
 })

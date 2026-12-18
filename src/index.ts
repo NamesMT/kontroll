@@ -12,7 +12,7 @@ export interface KontrollInstance {
   finishing?: boolean
 }
 
-const keyStore: KontrollStore = {}
+const keyStore: KontrollStore = Object.create(null)
 
 export function clear(callback: Fn): void
 export function clear(key: keyof KontrollStore): void
@@ -49,16 +49,22 @@ function createClearFn(key: keyof KontrollStore): KontrollClearer {
 }
 
 async function finish(key: keyof KontrollStore) {
-  if (keyStore[key]) {
-    keyStore[key].finishing = true
-    const trailing = keyStore[key].trailing
+  const instance = keyStore[key]
+  if (!instance)
+    return
 
-    await keyStore[key].callback()
-
-    clear(key)
-
-    if (trailing)
-      trailing[0](...trailing.slice(1))
+  instance.finishing = true
+  const trailing = instance.trailing
+  try {
+    await instance.callback()
+  }
+  finally {
+    // A cleared key may already belong to a different timer.
+    if (keyStore[key] === instance) {
+      clear(key)
+      if (trailing)
+        trailing[0](...trailing.slice(1))
+    }
   }
 }
 

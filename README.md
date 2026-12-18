@@ -14,6 +14,7 @@
 - **Self-explained**: for real, every functions and options have TSDoc comments to explain their behavior plus examples at a **hover** *(based on your IDE)*, apart from the already intuitive logic path.
   - [![jsDocs.io][jsDocs-src]][jsDocs-href]
 - **Clearable**: you can stop pending timers by calling the returned clearer function or use the `clear(key)` function.
+  Clearing a running callback does not interrupt it. You can reuse its key immediately without the old callback cancelling the new timer.
 - **Promise aware**: avoid duplicated call if your promise haven't settled.
 
 ## Usage
