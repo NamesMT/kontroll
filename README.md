@@ -87,6 +87,8 @@ Note: the storage to check the key is set globally, if you use `kontroll` in you
 
 ## Releasing
 
+Run `pnpm install` before checking a version locally. Use a higher SemVer without a leading `v` or build metadata. For example, `1.0.0-rc.10` follows `1.0.0-rc.2`.
+
 Releases are version-first and manual:
 
 1. Go to **Actions → Release → Run workflow** on GitHub.
