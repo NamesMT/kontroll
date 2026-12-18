@@ -15,6 +15,8 @@
   - [![jsDocs.io][jsDocs-src]][jsDocs-href]
 - **Clearable**: you can stop pending timers by calling the returned clearer function or use the `clear(key)` function.
   Clearing a running callback does not interrupt it. You can reuse its key immediately without the old callback cancelling the new timer.
+  A returned clearer only cancels its own timer. Use `clear(key)` to cancel the current timer after rescheduling.
+- **Trailing calls**: with `trailing: true`, the latest queued callback runs once the throttle window has elapsed and the leading callback has settled.
 - **Promise aware**: avoid duplicated call if your promise haven't settled.
 
 ## Usage

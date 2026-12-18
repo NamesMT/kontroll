@@ -45,7 +45,11 @@ export function getInstance(key: keyof KontrollStore): KontrollInstance | undefi
 
 export type KontrollClearer = Fn
 function createClearFn(key: keyof KontrollStore): KontrollClearer {
-  return () => { clear(key) }
+  const owner = keyStore[key]
+  return () => {
+    if (keyStore[key] === owner)
+      clear(key)
+  }
 }
 
 async function finish(key: keyof KontrollStore) {
@@ -54,13 +58,13 @@ async function finish(key: keyof KontrollStore) {
     return
 
   instance.finishing = true
-  const trailing = instance.trailing
   try {
     await instance.callback()
   }
   finally {
     // A cleared key may already belong to a different timer.
     if (keyStore[key] === instance) {
+      const trailing = instance.trailing
       clear(key)
       if (trailing)
         trailing[0](...trailing.slice(1))
@@ -240,7 +244,15 @@ export function throttle(ms: number, callback: Fn, { key = callback.toString(), 
     return createClearFn(key)
   }
 
-  const r = callback()
-
-  return createTimeout(ms, () => r, key)
+  // Reserve the key before calling user code, which may re-enter or clear it.
+  let result: unknown
+  const cancel = createTimeout(ms, () => result, key)
+  try {
+    result = callback()
+  }
+  catch (error) {
+    cancel()
+    throw error
+  }
+  return cancel
 }

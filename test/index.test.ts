@@ -1,6 +1,6 @@
 import { setTimeout } from 'node:timers/promises'
 import { clear, countdown, debounce, getInstance, throttle } from '#src/index.js'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Note: JS timers are not 100% accurate, so the tests use generous wait margins
 // (e.g. `await setTimeout(110)` for a 100 ms countdown) and unique keys per test
@@ -249,4 +249,50 @@ it('does not let a completed callback cancel a replacement timer', async () => {
     clear(key)
     vi.useRealTimers()
   }
+})
+
+describe('timer ownership', () => {
+  const key = Symbol('timer')
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => {
+    clear(key)
+    vi.useRealTimers()
+  })
+
+  it('ignores a stale clearer after debounce reschedules', async () => {
+    const first = debounce(5, vi.fn(), { key })
+    const next = vi.fn()
+    debounce(10, next, { key })
+    first()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('uses the latest trailing call received while waiting for async work', async () => {
+    const work = Promise.withResolvers<void>()
+    const earlier = vi.fn()
+    const latest = vi.fn()
+    const cancel = throttle(5, () => work.promise, { key })
+    throttle(5, earlier, { key, trailing: true })
+    await vi.advanceTimersByTimeAsync(5)
+    throttle(5, latest, { key, trailing: true })
+    expect(latest).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(earlier).not.toHaveBeenCalled()
+    expect(latest).toHaveBeenCalledOnce()
+    cancel()
+    expect(getInstance(key)).toBeDefined()
+  })
+
+  it('reserves the key before a leading callback can call back into throttle', () => {
+    const nested = vi.fn()
+    throttle(5, () => { throttle(5, nested, { key }) }, { key })
+    expect(nested).not.toHaveBeenCalled()
+  })
+
+  it('releases the key after a synchronous exception', () => {
+    expect(() => throttle(5, () => { throw new Error('failed') }, { key })).toThrow('failed')
+    expect(getInstance(key)).toBeUndefined()
+  })
 })
