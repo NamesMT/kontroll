@@ -1,6 +1,38 @@
 # Changelog
 
 
+## v2.0.0
+
+[compare changes](https://github.com/NamesMT/kontroll/compare/v1.2.4...v2.0.0)
+
+### 🚀 Enhancements
+
+- ⚠️  Require a key ([47327b6](https://github.com/NamesMT/kontroll/commit/47327b6))
+- ⚠️  Run the last call received during async work ([f93c093](https://github.com/NamesMT/kontroll/commit/f93c093))
+- Add an onError option ([7c61b5e](https://github.com/NamesMT/kontroll/commit/7c61b5e))
+- Add flush to run a pending call now and wait for its work ([46ec5d5](https://github.com/NamesMT/kontroll/commit/46ec5d5))
+
+### 🩹 Fixes
+
+- Name the missing key when no options are passed ([6962225](https://github.com/NamesMT/kontroll/commit/6962225))
+- ⚠️  Never run a countdown before its own delay ([f6caea7](https://github.com/NamesMT/kontroll/commit/f6caea7))
+- Keep a countdown inside its throttle window's end and complete the upgrade steps ([9f45cdf](https://github.com/NamesMT/kontroll/commit/9f45cdf))
+
+### 📖 Documentation
+
+- Add upgrade steps from 1.x ([35e57dc](https://github.com/NamesMT/kontroll/commit/35e57dc))
+
+#### ⚠️ Breaking Changes
+
+- ⚠️  Require a key ([47327b6](https://github.com/NamesMT/kontroll/commit/47327b6))
+- ⚠️  Run the last call received during async work ([f93c093](https://github.com/NamesMT/kontroll/commit/f93c093))
+- ⚠️  Never run a countdown before its own delay ([f6caea7](https://github.com/NamesMT/kontroll/commit/f6caea7))
+
+### ❤️ Contributors
+
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+
 ## v1.2.4
 
 [compare changes](https://github.com/NamesMT/kontroll/compare/v1.2.3...v1.2.4)
