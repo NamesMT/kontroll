@@ -404,6 +404,8 @@ describe('leading rejections', () => {
 
 it.each([countdown, debounce, throttle])('$name rejects a missing key', (control) => {
   const callback = vi.fn()
+  // @ts-expect-error options are required
+  expect(() => control(1, callback)).toThrow('`key` is required')
   // @ts-expect-error `key` is required
   expect(() => control(1, callback, {})).toThrow('`key` is required')
   expect(() => control(1, callback, { key: undefined! })).toThrow('`key` is required')
