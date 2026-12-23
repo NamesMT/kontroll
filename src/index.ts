@@ -1,6 +1,8 @@
 type Fn<T = void> = () => T
 type FnWithArgs<T = void> = (...args: any) => T
 
+export type KontrollErrorHandler = (error: unknown) => void
+
 export interface KontrollStore {
   [x: PropertyKey]: KontrollInstance
 }
@@ -9,6 +11,7 @@ export interface KontrollInstance {
   timer: ReturnType<typeof setTimeout>
   /** Runs when the timer ends. Not set for a throttle window with nothing to run. */
   callback?: Fn<any | Promise<any>>
+  onError?: KontrollErrorHandler
   trailing?: [FnWithArgs, ...any]
   /** The timer ended and the callback is running. */
   finishing?: boolean
@@ -76,6 +79,20 @@ function markRunning(instance: KontrollInstance) {
   }
 }
 
+/** Without a handler the error becomes an unhandled rejection. */
+function report(error: unknown, onError?: KontrollErrorHandler) {
+  Promise.reject(error).catch(onError)
+}
+
+function startTrailing([control, ...args]: [FnWithArgs, ...any]) {
+  try {
+    control(...args)
+  }
+  catch (error) {
+    report(error)
+  }
+}
+
 async function finish(key: keyof KontrollStore, instance: KontrollInstance) {
   if (instance.after) {
     await instance.after
@@ -85,30 +102,37 @@ async function finish(key: keyof KontrollStore, instance: KontrollInstance) {
   }
 
   instance.finishing = true
-  // Set before user code runs, so that a callback scheduling itself again waits for its own end.
-  const settle = instance.callback ? markRunning(instance) : undefined
-  try {
-    await (instance.callback ? instance.callback() : instance.running)
-  }
-  finally {
-    settle?.()
-    // A cleared key may already belong to a different timer.
-    if (keyStore[key] === instance) {
-      const trailing = instance.trailing
-      clear(key)
-      if (trailing)
-        trailing[0](...trailing.slice(1))
+  if (instance.callback) {
+    // Set before user code runs, so that a callback scheduling itself again waits for its own end.
+    const settle = markRunning(instance)
+    try {
+      await instance.callback()
     }
+    catch (error) {
+      report(error, instance.onError)
+    }
+    settle()
+  }
+  else {
+    await instance.running
+  }
+
+  // A cleared key may already belong to a different timer.
+  if (keyStore[key] === instance) {
+    clear(key)
+    if (instance.trailing)
+      startTrailing(instance.trailing)
   }
 }
 
 /** Longest delay timers support, about 24.8 days. Anything above it would fire at once. */
 const MAX_DELAY = 2 ** 31 - 1
 
-function createTimeout(ms: number, callback: Fn | undefined, key: keyof KontrollStore, after?: Promise<void>) {
+function createTimeout(ms: number, callback: Fn | undefined, { key, onError }: KontrollBaseOptions, after?: Promise<void>) {
   const instance: KontrollInstance = {
     timer: setTimeout(() => { finish(key, instance) }, Math.min(ms, MAX_DELAY)),
     callback,
+    onError,
     after,
   }
   keyStore[key] = instance
@@ -123,6 +147,11 @@ export interface KontrollBaseOptions {
    * Use one key per thing being controlled, such as `save-${documentId}`.
    */
   key: keyof KontrollStore
+  /**
+   * Receives what the callback throws or rejects with. Without it, `throttle` and leading calls throw synchronous
+   * errors to the caller, and everything else becomes an unhandled rejection.
+   */
+  onError?: KontrollErrorHandler
 }
 
 export interface KontrollCountdownOptions extends KontrollBaseOptions {
@@ -160,19 +189,20 @@ export interface KontrollCountdownOptions extends KontrollBaseOptions {
  * // Result: 2
  * ```
  */
-export function countdown(ms: number, callback: Fn, { key, replace }: KontrollCountdownOptions) {
+export function countdown(ms: number, callback: Fn, { key, onError, replace }: KontrollCountdownOptions) {
   assertKey(key)
   const current = getInstance(key)
   if (current && !current.finishing) {
     if (replace || !current.callback) {
       current.callback = callback
+      current.onError = onError
       current.after ??= current.running
     }
 
     return createClearFn(key)
   }
 
-  return createTimeout(ms, callback, key, current?.running)
+  return createTimeout(ms, callback, { key, onError }, current?.running)
 }
 
 export interface KontrollDebounceOptions extends KontrollBaseOptions {
@@ -214,16 +244,16 @@ export interface KontrollDebounceOptions extends KontrollBaseOptions {
  * // Result: 3
  * ```
  */
-export function debounce(ms: number, callback: Fn, { key, leading }: KontrollDebounceOptions) {
+export function debounce(ms: number, callback: Fn, { key, onError, leading }: KontrollDebounceOptions) {
   assertKey(key)
   const current = getInstance(key)
 
   // if no pending call and leading: true, execute function immediately
   if (!current && leading)
-    return throttle(ms, callback, { key })
+    return throttle(ms, callback, { key, onError })
 
   clear(key)
-  return createTimeout(ms, callback, key, current?.running ?? current?.after)
+  return createTimeout(ms, callback, { key, onError }, current?.running ?? current?.after)
 }
 
 export interface KontrollThrottleOptions extends KontrollBaseOptions {
@@ -271,17 +301,17 @@ export interface KontrollThrottleOptions extends KontrollBaseOptions {
  * ```
  * 
  */
-export function throttle(ms: number, callback: Fn, { key, trailing }: KontrollThrottleOptions) {
+export function throttle(ms: number, callback: Fn, { key, onError, trailing }: KontrollThrottleOptions) {
   assertKey(key)
   if (keyStore[key]) {
     if (trailing)
-      keyStore[key].trailing = [throttle, ms, callback, { key }]
+      keyStore[key].trailing = [throttle, ms, callback, { key, onError }]
 
     return createClearFn(key)
   }
 
   // Reserve the key before calling user code, which may re-enter or clear it.
-  const cancel = createTimeout(ms, undefined, key)
+  const cancel = createTimeout(ms, undefined, { key })
   const settle = markRunning(getInstance(key)!)
   let result: unknown
   try {
@@ -290,10 +320,13 @@ export function throttle(ms: number, callback: Fn, { key, trailing }: KontrollTh
   catch (error) {
     cancel()
     settle()
-    throw error
+    if (!onError)
+      throw error
+    report(error, onError)
+    return cancel
   }
   if (typeof (result as PromiseLike<unknown> | undefined)?.then === 'function')
-    Promise.resolve(result).finally(settle) // a rejection is reported here, and only here
+    Promise.resolve(result).catch(error => report(error, onError)).finally(settle)
   else
     settle()
   return cancel
