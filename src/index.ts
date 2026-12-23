@@ -26,8 +26,8 @@ export interface KontrollInstance {
 const keyStore: KontrollStore = Object.create(null)
 
 /** A missing key would silently merge every caller that forgot it, so plain JS callers get an error too. */
-function assertKey(key: keyof KontrollStore) {
-  if (key === undefined || key === null)
+function assertKey(options: KontrollBaseOptions) {
+  if (options?.key === undefined || options.key === null)
     throw new TypeError('[kontroll] `key` is required')
 }
 
@@ -231,8 +231,9 @@ export interface KontrollCountdownOptions extends KontrollBaseOptions {
  * // Result: 2
  * ```
  */
-export function countdown(ms: number, callback: Fn, { key, onError, replace }: KontrollCountdownOptions) {
-  assertKey(key)
+export function countdown(ms: number, callback: Fn, options: KontrollCountdownOptions) {
+  assertKey(options)
+  const { key, onError, replace } = options
   const current = getInstance(key)
   if (current && !current.finishing) {
     if (replace || !current.callback) {
@@ -286,8 +287,9 @@ export interface KontrollDebounceOptions extends KontrollBaseOptions {
  * // Result: 3
  * ```
  */
-export function debounce(ms: number, callback: Fn, { key, onError, leading }: KontrollDebounceOptions) {
-  assertKey(key)
+export function debounce(ms: number, callback: Fn, options: KontrollDebounceOptions) {
+  assertKey(options)
+  const { key, onError, leading } = options
   const current = getInstance(key)
 
   // if no pending call and leading: true, execute function immediately
@@ -343,8 +345,9 @@ export interface KontrollThrottleOptions extends KontrollBaseOptions {
  * ```
  * 
  */
-export function throttle(ms: number, callback: Fn, { key, onError, trailing }: KontrollThrottleOptions) {
-  assertKey(key)
+export function throttle(ms: number, callback: Fn, options: KontrollThrottleOptions) {
+  assertKey(options)
+  const { key, onError, trailing } = options
   if (keyStore[key]) {
     if (trailing)
       keyStore[key].trailing = [throttle, ms, callback, { key, onError }]
