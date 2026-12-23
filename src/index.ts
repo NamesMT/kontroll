@@ -254,15 +254,15 @@ export function throttle(ms: number, callback: Fn, { key = callback.toString(), 
   }
 
   // Reserve the key before calling user code, which may re-enter or clear it.
-  let result: unknown
-  const cancel = createTimeout(ms, () => result, key)
-  const instance = getInstance(key)!
   const { promise, resolve } = createSignal()
+  const cancel = createTimeout(ms, () => promise, key)
+  const instance = getInstance(key)!
   instance.running = promise
   const settle = () => {
     instance.running = undefined
     resolve()
   }
+  let result: unknown
   try {
     result = callback()
   }
@@ -272,7 +272,7 @@ export function throttle(ms: number, callback: Fn, { key = callback.toString(), 
     throw error
   }
   if (typeof (result as PromiseLike<unknown> | undefined)?.then === 'function')
-    Promise.resolve(result).finally(settle)
+    Promise.resolve(result).finally(settle) // a rejection is reported here, and only here
   else
     settle()
   return cancel
