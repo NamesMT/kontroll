@@ -51,7 +51,7 @@ const createDoSum = (...numbers) => () => doSum(...numbers)
 
 const clearCountdown = countdown(1000, createDoSum(1, 2), { key: 'defined', replace: false })
 const clearDebounce = debounce(1000, createDoSum(3, 4), { key: 34, leading: false })
-const resetThrottle = throttle(1000, createDoSum(5, 6), { trailing: false })
+const resetThrottle = throttle(1000, createDoSum(5, 6), { key: 'limited', trailing: false })
 
 const debounceInstance = getInstance(34) // { timer: Timeout, callback: <fn> }, plus `finishing: true` once the callback is running
 ```
@@ -60,35 +60,14 @@ const debounceInstance = getInstance(34) // { timer: Timeout, callback: <fn> }, 
 
 ### `key` behavior
 
-Kontroll follows a key-first strategy, as long as things share the same key, they share the same timer.
+Every call needs a `key`. Calls with the same key share the same timer, whichever control they are passed to.
 
-If a `options.key` is not present, key are taken as `callback.toString()` (plus the function's name for bound functions).
-
-**Set a key in production code.** Without one, unrelated calls can silently replace or drop each other:
-- the same closure created for two users, documents or requests shares one timer; use a key per entity instead, like `{ key: messageId }`.
-- the same method bound to two objects shares one timer.
-- `debounce(fn)` and `throttle(fn)` share one timer.
-
-The following cases are debounced as their callback body is the same:
+Use one key per thing being controlled, so that two documents, users or requests do not replace each other's calls. The key can be created on the fly and is released once its timer and work are done:
 ```js
-// * Case 1, (arrow) function with unchanged/variable-only body
-debounce(1000, () => console.log(variable))
-
-// * Case 2, callback / function returned by a function
-const sumOneTwo = createDoSum(1, 2)
-debounce(1000, sumOneTwo) // All this
-debounce(1000, createDoSum(3, 4)) // 3 lines are
-debounce(1000, createDoSum(5, 6)) // same key
+function onEdit(doc) {
+  debounce(500, () => save(doc), { key: `save-${doc.id}` })
+}
 ```
-
-Be notice, for something like
-```js
-debounce(1000, () => console.log('hi'))
-debounce(1000, () => console.log('hello'))
-```
-The automated key are different for the two calls (because they have different callback body), so they are timed separately.
-
-If you wish them to have the same timer, you can manually set `options.key` like: `debounce(1000, () => {}, { key: 'KEY' })`
 
 Delays are capped at 2147483647 ms (about 24.8 days), the longest a timer supports.
 
