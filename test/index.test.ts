@@ -353,3 +353,39 @@ describe('leading debounce with async work', () => {
     expect(next).toHaveBeenCalledOnce()
   })
 })
+
+describe('leading rejections', () => {
+  const key = Symbol('rejection')
+  const report = vi.fn()
+  let previous: NodeJS.UnhandledRejectionListener[]
+  beforeEach(() => {
+    report.mockClear()
+    previous = process.listeners('unhandledRejection')
+    process.removeAllListeners('unhandledRejection')
+    process.on('unhandledRejection', report)
+  })
+  afterEach(() => {
+    process.off('unhandledRejection', report)
+    previous.forEach(listener => process.on('unhandledRejection', listener))
+    clear(key)
+  })
+
+  it('reports a rejected leading call once, before the window ends', async () => {
+    throttle(30, async () => { throw new Error('leading') }, { key })
+    await setTimeout(10)
+    expect(report).toHaveBeenCalledOnce()
+    await setTimeout(50)
+    expect(getInstance(key)).toBeUndefined()
+    expect(report).toHaveBeenCalledOnce()
+  })
+
+  it('reports a leading rejection after the key was cleared', async () => {
+    throttle(30, async () => {
+      await setTimeout(5)
+      throw new Error('leading')
+    }, { key })
+    clear(key)
+    await setTimeout(50)
+    expect(report).toHaveBeenCalledOnce()
+  })
+})
