@@ -518,6 +518,101 @@ describe('calls received during async work', () => {
   })
 })
 
+describe('countdown during a window', () => {
+  const key = Symbol('window')
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => {
+    clear(key)
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['throttle', false],
+    ['throttle', true],
+    ['leading debounce', false],
+    ['leading debounce', true],
+  ])('%s: never runs before its own delay, with replace: %s', (control, replace) => {
+    const next = vi.fn()
+    if (control === 'throttle')
+      throttle(20, () => {}, { key })
+    else
+      debounce(20, () => {}, { key, leading: true })
+    vi.advanceTimersByTime(15)
+    countdown(1000, next, { key, replace })
+    vi.advanceTimersByTime(999)
+    expect(next).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('a shorter countdown waits for the window to end', () => {
+    const next = vi.fn()
+    throttle(20, () => {}, { key })
+    vi.advanceTimersByTime(5)
+    countdown(5, next, { key })
+    vi.advanceTimersByTime(14)
+    expect(next).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it.each([5, 20])('is dropped when a trailing call is already queued, at %d ms', async (at) => {
+    const trailing = vi.fn()
+    const next = vi.fn()
+    const work = Promise.withResolvers<void>()
+    throttle(20, () => work.promise, { key })
+    throttle(20, trailing, { key, trailing: true })
+    await vi.advanceTimersByTimeAsync(at)
+    countdown(5, next, { key })
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(trailing).toHaveBeenCalledOnce()
+    expect(next).not.toHaveBeenCalled()
+  })
+
+  it('with replace, takes the place of a trailing call queued behind running work', async () => {
+    const trailing = vi.fn()
+    const next = vi.fn()
+    const work = Promise.withResolvers<void>()
+    throttle(20, () => work.promise, { key })
+    throttle(20, trailing, { key, trailing: true })
+    await vi.advanceTimersByTimeAsync(20)
+    countdown(5, next, { key, replace: true })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(next).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(next).toHaveBeenCalledOnce()
+    expect(trailing).not.toHaveBeenCalled()
+  })
+
+  it('does not wait for the timer of a flushed call', async () => {
+    const next = vi.fn()
+    const work = Promise.withResolvers<void>()
+    debounce(1000, () => work.promise, { key })
+    flush(key)
+    countdown(5, next, { key })
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(5)
+    expect(next).toHaveBeenCalledOnce()
+  })
+})
+
+it('always exposes a callback, which for a throttle window waits for the leading work', async () => {
+  const key = Symbol('callback')
+  const work = Promise.withResolvers<void>()
+  throttle(5, async () => { await work.promise }, { key })
+  const settled = vi.fn()
+  const callback: () => Promise<void> = getInstance(key)!.callback
+  callback().then(settled)
+  await setTimeout(5)
+  expect(settled).not.toHaveBeenCalled()
+  work.resolve()
+  await setTimeout(5)
+  expect(settled).toHaveBeenCalledOnce()
+  clear(key)
+})
+
 describe('onError', () => {
   const key = Symbol('onError')
   const error = new Error('failed')

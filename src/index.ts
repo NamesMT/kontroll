@@ -9,8 +9,9 @@ export interface KontrollStore {
 
 export interface KontrollInstance {
   timer: ReturnType<typeof setTimeout>
-  /** Runs when the timer ends. Not set for a throttle window with nothing to run. */
-  callback?: Fn<any | Promise<any>>
+  callback: Fn<any | Promise<any>>
+  /** When a throttle window ends, by `performance.now()`. Only set while its `callback` has nothing to run. */
+  windowEnd?: number
   onError?: KontrollErrorHandler
   trailing?: [FnWithArgs, ...any]
   /** The timer ended and the callback is running. */
@@ -114,7 +115,7 @@ async function runInstance(key: keyof KontrollStore, instance: KontrollInstance)
   }
 
   instance.finishing = true
-  if (instance.callback) {
+  if (instance.windowEnd === undefined) {
     // Set before user code runs, so that a callback scheduling itself again waits for its own end.
     const settle = markRunning(instance)
     try {
@@ -140,7 +141,7 @@ async function runInstance(key: keyof KontrollStore, instance: KontrollInstance)
 /** Longest delay timers support, about 24.8 days. Anything above it would fire at once. */
 const MAX_DELAY = 2 ** 31 - 1
 
-function createTimeout(ms: number, callback: Fn | undefined, { key, onError }: KontrollBaseOptions, after?: Promise<void>) {
+function createTimeout(ms: number, callback: Fn, { key, onError }: KontrollBaseOptions, after?: Promise<void>) {
   const instance: KontrollInstance = {
     timer: setTimeout(() => { finish(key, instance) }, Math.min(ms, MAX_DELAY)),
     callback,
@@ -174,7 +175,7 @@ export async function flush(key: keyof KontrollStore): Promise<void> {
   if (!instance)
     return
 
-  if (instance.callback || instance.trailing || instance.finished) {
+  if (instance.windowEnd === undefined || instance.trailing || instance.finished) {
     clearTimeout(instance.timer)
     await finish(key, instance)
   }
@@ -198,7 +199,7 @@ export interface KontrollBaseOptions {
 
 export interface KontrollCountdownOptions extends KontrollBaseOptions {
   /**
-   * Replaces the current timed callback
+   * Replaces the current timed callback, keeping its deadline
    * @default false
    */
   replace?: boolean
@@ -206,8 +207,8 @@ export interface KontrollCountdownOptions extends KontrollBaseOptions {
 /**
  * Countdown for a period of ms then execute the first/replaced callback, based on `options.replace`.
  * 
- * Calls while the timer haven't finished are dropped. A call while the callback is running starts a new countdown,
- * which also waits for that work.
+ * Calls while the timer haven't finished are dropped. A call while the callback is running, or during a throttle window
+ * with nothing queued, starts a new countdown, which also waits for that work or window.
  * 
  * ---
  * 
@@ -235,17 +236,24 @@ export function countdown(ms: number, callback: Fn, options: KontrollCountdownOp
   assertKey(options)
   const { key, onError, replace } = options
   const current = getInstance(key)
-  if (current && !current.finishing) {
-    if (replace || !current.callback) {
+  const isPending = current && !current.finishing && current.windowEnd === undefined
+  if (current && (isPending || current.trailing)) {
+    if (!replace)
+      return createClearFn(key)
+
+    if (!current.finishing) {
       current.callback = callback
+      current.windowEnd = undefined
       current.onError = onError
       current.after ??= current.running
+      return createClearFn(key)
     }
-
-    return createClearFn(key)
   }
 
-  return createTimeout(ms, callback, { key, onError }, current?.running)
+  // Never early: neither before its own delay nor inside the throttle window it takes over.
+  const windowLeft = (current?.windowEnd ?? 0) - performance.now()
+  clear(key)
+  return createTimeout(Math.max(ms, windowLeft), callback, { key, onError }, current?.running)
 }
 
 export interface KontrollDebounceOptions extends KontrollBaseOptions {
@@ -356,8 +364,11 @@ export function throttle(ms: number, callback: Fn, options: KontrollThrottleOpti
   }
 
   // Reserve the key before calling user code, which may re-enter or clear it.
-  const cancel = createTimeout(ms, undefined, { key })
-  const settle = markRunning(getInstance(key)!)
+  const cancel = createTimeout(ms, callback, { key })
+  const instance = getInstance(key)!
+  instance.callback = () => instance.running
+  instance.windowEnd = performance.now() + Math.min(ms, MAX_DELAY)
+  const settle = markRunning(instance)
   let result: unknown
   try {
     result = callback()
