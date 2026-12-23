@@ -90,7 +90,8 @@ Note: the storage to check the key is set globally, if you use `kontroll` in you
   clear(callback) // 1.x
   clear('my-key') // 2.x
   ```
-- **`debounce` and `countdown` calls made while the key's delayed callback is running are no longer dropped.** They run after it, once their own delay has passed.
+- **`debounce` and `countdown` calls made while the key's callback is still running after its timer or window ended are no longer dropped.** They run after it, once their own delay has passed.
+  A `debounce`, or a `countdown` with `replace: true`, also takes the place of a queued trailing call.
   A callback that schedules itself therefore repeats, even if it is synchronous. To drop such calls as before:
   ```js
   debounce(500, save, { key }) // 1.x
@@ -98,12 +99,15 @@ Note: the storage to check the key is set globally, if you use `kontroll` in you
     debounce(500, save, { key })
   ```
 - **`countdown` calls made during a `throttle` or leading `debounce` window are no longer dropped**, unless a trailing call is queued. They run after their own delay and hold the key until then, so later `throttle` calls are dropped for that long.
-  With `replace: true`, such a call used to run when the window ended, however long its own delay was. To drop calls whenever the key is in use, as before:
+  With `replace: true`, such a call used to run when the window ended, however long its own delay was. To drop calls without `replace` whenever the key is in use, as before:
   ```js
   countdown(1000, save, { key }) // 1.x
   if (!getInstance(key)) // 2.x
     countdown(1000, save, { key })
   ```
+- **If delayed work and its queued trailing call both fail, both errors are reported.** 1.x hid the first.
+
+Tests with fake timers must fake `performance` together with `setTimeout`, as Vitest does by default since version 3.
 
 ## Releasing
 

@@ -1,5 +1,4 @@
 type Fn<T = void> = () => T
-type FnWithArgs<T = void> = (...args: any) => T
 
 export type KontrollErrorHandler = (error: unknown) => void
 
@@ -13,7 +12,7 @@ export interface KontrollInstance {
   /** When a throttle window ends, by `performance.now()`. Only set while its `callback` has nothing to run. */
   windowEnd?: number
   onError?: KontrollErrorHandler
-  trailing?: [FnWithArgs, ...any]
+  trailing?: Fn<unknown>
   /** The timer ended and the callback is running. */
   finishing?: boolean
   /** Settles, never rejects, once this instance's own running callback is done. */
@@ -87,15 +86,6 @@ function report(error: unknown, onError?: KontrollErrorHandler) {
   Promise.reject(error).catch(onError)
 }
 
-function startTrailing([control, ...args]: [FnWithArgs, ...any]) {
-  try {
-    control(...args)
-  }
-  catch (error) {
-    report(error)
-  }
-}
-
 function finish(key: keyof KontrollStore, instance: KontrollInstance) {
   if (!instance.finished) {
     // Set before user code runs, so that a callback flushing its own key does not start itself again.
@@ -133,8 +123,12 @@ async function runInstance(key: keyof KontrollStore, instance: KontrollInstance)
   // A cleared key may already belong to a different timer.
   if (keyStore[key] === instance) {
     clear(key)
-    if (instance.trailing)
-      startTrailing(instance.trailing)
+    try {
+      instance.trailing?.()
+    }
+    catch (error) {
+      report(error)
+    }
   }
 }
 
@@ -251,7 +245,8 @@ export function countdown(ms: number, callback: Fn, options: KontrollCountdownOp
   }
 
   // Never early: neither before its own delay nor inside the throttle window it takes over.
-  const windowLeft = (current?.windowEnd ?? 0) - performance.now()
+  // Rounded up, because timers drop the fraction.
+  const windowLeft = Math.ceil((current?.windowEnd ?? 0) - performance.now())
   clear(key)
   return createTimeout(Math.max(ms, windowLeft), callback, { key, onError }, current?.running)
 }
@@ -359,7 +354,7 @@ export function throttle(ms: number, callback: Fn, options: KontrollThrottleOpti
   const { key, onError, trailing } = options
   if (keyStore[key]) {
     if (trailing)
-      keyStore[key].trailing = [throttle, ms, callback, { key, onError }]
+      keyStore[key].trailing = () => throttle(ms, callback, { key, onError })
 
     return createClearFn(key)
   }
