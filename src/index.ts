@@ -10,6 +10,10 @@ export interface KontrollInstance {
   callback: Fn<any | Promise<any>>
   trailing?: [FnWithArgs, ...any]
   finishing?: boolean
+  /** Settles, never rejects, once this instance's leading call is done. */
+  running?: Promise<void>
+  /** Leading work of the instance this one replaced, the callback waits for it. */
+  after?: Promise<void>
 }
 
 const keyStore: KontrollStore = Object.create(null)
@@ -52,10 +56,19 @@ function createClearFn(key: keyof KontrollStore): KontrollClearer {
   }
 }
 
-async function finish(key: keyof KontrollStore) {
-  const instance = keyStore[key]
-  if (!instance)
-    return
+function createSignal() {
+  let resolve!: () => void
+  const promise = new Promise<void>((r) => { resolve = r })
+  return { promise, resolve }
+}
+
+async function finish(key: keyof KontrollStore, instance: KontrollInstance) {
+  if (instance.after) {
+    await instance.after
+    // Cleared or replaced while waiting.
+    if (keyStore[key] !== instance)
+      return
+  }
 
   instance.finishing = true
   try {
@@ -72,19 +85,13 @@ async function finish(key: keyof KontrollStore) {
   }
 }
 
-function createTimeout(ms: number, callback: Fn, key: keyof KontrollStore) {
-  if (keyStore[key]?.finishing)
-    return createClearFn(key)
-
-  const timer = setTimeout(
-    () => { finish(key) },
-    ms,
-  )
-
-  keyStore[key] = {
-    timer,
+function createTimeout(ms: number, callback: Fn, key: keyof KontrollStore, after?: Promise<void>) {
+  const instance: KontrollInstance = {
+    timer: setTimeout(() => { finish(key, instance) }, ms),
     callback,
+    after,
   }
+  keyStore[key] = instance
 
   return createClearFn(key)
 }
@@ -181,14 +188,16 @@ export interface KontrollDebounceOptions extends KontrollBaseOptions {
  * ```
  */
 export function debounce(ms: number, callback: Fn, { key = callback.toString(), leading }: KontrollDebounceOptions = {}) {
-  if (keyStore[key] && !keyStore[key].finishing) { clear(key) }
-  else {
-    // if no pending call and leading: true, execute function immediately
-    if (leading)
-      return throttle(ms, callback, { key })
-  }
+  const current: KontrollInstance | undefined = keyStore[key]
+  if (current?.finishing)
+    return createClearFn(key)
 
-  return createTimeout(ms, callback, key)
+  // if no pending call and leading: true, execute function immediately
+  if (!current && leading)
+    return throttle(ms, callback, { key })
+
+  clear(key)
+  return createTimeout(ms, callback, key, current?.running ?? current?.after)
 }
 
 export interface KontrollThrottleOptions extends KontrollBaseOptions {
@@ -247,12 +256,24 @@ export function throttle(ms: number, callback: Fn, { key = callback.toString(), 
   // Reserve the key before calling user code, which may re-enter or clear it.
   let result: unknown
   const cancel = createTimeout(ms, () => result, key)
+  const instance = getInstance(key)!
+  const { promise, resolve } = createSignal()
+  instance.running = promise
+  const settle = () => {
+    instance.running = undefined
+    resolve()
+  }
   try {
     result = callback()
   }
   catch (error) {
     cancel()
+    settle()
     throw error
   }
+  if (typeof (result as PromiseLike<unknown> | undefined)?.then === 'function')
+    Promise.resolve(result).finally(settle)
+  else
+    settle()
   return cancel
 }

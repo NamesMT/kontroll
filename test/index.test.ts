@@ -296,3 +296,60 @@ describe('timer ownership', () => {
     expect(getInstance(key)).toBeUndefined()
   })
 })
+
+describe('leading debounce with async work', () => {
+  const key = Symbol('leading')
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => {
+    clear(key)
+    vi.useRealTimers()
+  })
+
+  it('waits for the leading work before running a later call', async () => {
+    const work = Promise.withResolvers<void>()
+    const next = vi.fn()
+    debounce(5, () => work.promise, { key, leading: true })
+    debounce(5, next, { key, leading: true })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(next).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('keeps only the latest call received while waiting', async () => {
+    const work = Promise.withResolvers<void>()
+    const earlier = vi.fn()
+    const latest = vi.fn()
+    debounce(5, () => work.promise, { key, leading: true })
+    debounce(5, earlier, { key })
+    await vi.advanceTimersByTimeAsync(20)
+    debounce(5, latest, { key })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(latest).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(earlier).not.toHaveBeenCalled()
+    expect(latest).toHaveBeenCalledOnce()
+  })
+
+  it('can clear a call that is waiting', async () => {
+    const work = Promise.withResolvers<void>()
+    const next = vi.fn()
+    debounce(5, () => work.promise, { key, leading: true })
+    const cancel = debounce(5, next, { key })
+    await vi.advanceTimersByTimeAsync(20)
+    cancel()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(next).not.toHaveBeenCalled()
+  })
+
+  it('runs a later call synchronously with the timer after synchronous leading work', () => {
+    const next = vi.fn()
+    debounce(5, () => {}, { key, leading: true })
+    debounce(5, next, { key })
+    vi.advanceTimersByTime(5)
+    expect(next).toHaveBeenCalledOnce()
+  })
+})
