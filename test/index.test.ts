@@ -153,11 +153,14 @@ describe('advanced', () => {
     debounce(100, async () => {
       await setTimeout(300)
       return makeIncreaseBy(1)()
-    }, { key: 'advanced-debounce-promise' }) // try adding debounce, should be ignored
+    }, { key: 'advanced-debounce-promise' }) // queued behind the running promise
     expect(maybeIncreased).toBe(shadowValue)
 
     await setTimeout(340) // promise settled, done bounce +1
     expect(maybeIncreased).toBe(shadowValue + 1)
+
+    await setTimeout(340) // done queued bounce +1
+    expect(maybeIncreased).toBe(shadowValue + 2)
   })
 
   it('debounce leading', async () => {
@@ -407,5 +410,99 @@ describe('long delays', () => {
     countdown(ms, callback, { key })
     await setTimeout(20)
     expect(callback).not.toHaveBeenCalled()
+  })
+})
+
+describe('calls received during async work', () => {
+  const key = Symbol('during')
+  let work: PromiseWithResolvers<void>
+  beforeEach(() => {
+    vi.useFakeTimers()
+    work = Promise.withResolvers<void>()
+  })
+  afterEach(() => {
+    clear(key)
+    vi.useRealTimers()
+  })
+
+  it('debounce runs only the latest one, after the work', async () => {
+    const earlier = vi.fn()
+    const latest = vi.fn()
+    debounce(5, () => work.promise, { key })
+    await vi.advanceTimersByTimeAsync(5)
+    debounce(5, earlier, { key })
+    await vi.advanceTimersByTimeAsync(20)
+    debounce(5, latest, { key, leading: true })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(latest).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(earlier).not.toHaveBeenCalled()
+    expect(latest).toHaveBeenCalledOnce()
+    expect(getInstance(key)).toBeUndefined()
+  })
+
+  it('debounce still waits its full delay when the work ends early', async () => {
+    const next = vi.fn()
+    debounce(5, () => work.promise, { key })
+    await vi.advanceTimersByTimeAsync(5)
+    debounce(5, next, { key })
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(4)
+    expect(next).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it.each([false, true])('countdown with replace: %s starts a new countdown', async (replace) => {
+    const first = vi.fn()
+    const second = vi.fn()
+    countdown(5, () => work.promise, { key })
+    await vi.advanceTimersByTimeAsync(5)
+    countdown(5, first, { key, replace })
+    countdown(5, second, { key, replace })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(first).not.toHaveBeenCalled()
+    expect(second).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(first).toHaveBeenCalledTimes(replace ? 0 : 1)
+    expect(second).toHaveBeenCalledTimes(replace ? 1 : 0)
+  })
+
+  it('keeps a call received after a leading window ended', async () => {
+    const next = vi.fn()
+    debounce(5, () => work.promise, { key, leading: true })
+    await vi.advanceTimersByTimeAsync(20)
+    debounce(5, next, { key, leading: true })
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(5)
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a countdown received during a throttle window', async () => {
+    const next = vi.fn()
+    throttle(5, () => work.promise, { key })
+    countdown(5, next, { key })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(next).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('lets a callback schedule itself again, without overlap', async () => {
+    let runs = 0
+    let active = 0
+    const poll = async () => {
+      expect(++active).toBe(1)
+      if (++runs < 3)
+        countdown(5, poll, { key })
+      await new Promise<void>((resolve) => { globalThis.setTimeout(resolve, 20) })
+      active--
+    }
+    countdown(5, poll, { key })
+    await vi.advanceTimersByTimeAsync(200)
+    expect(runs).toBe(3)
   })
 })

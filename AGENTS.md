@@ -102,9 +102,10 @@ GitHub release and npm publish. One-time trusted-publisher setup is in the READM
 ## Gotchas
 
 - The timer store is a module-global keyed by the required `options.key`, and persists across imports.
-- `debounce(..., { leading: true })` only fires early on the first call — it forwards to `throttle`, whose timer then governs the window. A later call waits for unfinished leading work (`after`) and is not `finishing` until then.
+- `debounce(..., { leading: true })` only fires early on the first call — it forwards to `throttle`, whose timer then governs the window.
 - `countdown`'s `replace` swaps the pending callback but keeps the original deadline; the timer is not restarted.
-- While an async callback is in flight the key is marked `finishing`: further calls do not execute immediately. A trailing throttle can still update the queued callback until settlement. Returned clearers belong to one timer instance.
+- A `debounce` or `countdown` call received while a callback is running takes over the key with a new instance, whose `after` is
+  the running work. Always pass that promise on when replacing an instance, or async callbacks overlap. Returned clearers belong to one timer instance.
 - `dist/` and `coverage/` are gitignored build output, never committed; ignored files do not trip the
   release workflow's `--clean` check, but untracked non-ignored files do.
 - `engines.node >= 22`; the release workflow publishes on Node 24 while CI tests on Node 22.
