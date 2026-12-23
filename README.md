@@ -88,7 +88,7 @@ debounce(1000, () => console.log('hello'))
 ```
 The automated key are different for the two calls (because they have different callback body), so they are timed separately.
 
-In you wish them to have the same timer, you can manually set `options.key` like: `debounce(1000, () => {}, { key: 'KEY' })`
+If you wish them to have the same timer, you can manually set `options.key` like: `debounce(1000, () => {}, { key: 'KEY' })`
 
 Delays are capped at 2147483647 ms (about 24.8 days), the longest a timer supports.
 

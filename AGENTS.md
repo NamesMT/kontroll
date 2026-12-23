@@ -12,11 +12,9 @@ Where knowledge lives, and when to reach for each:
 | tier | what it holds | when you use it |
 | --- | --- | --- |
 | `AGENTS.md` — this file | orientation and the rules that prevent defects | read every session; write when a rule is learned the hard way |
-| `.agentDocs/` | depth: module rationale, traps with their causes, compatibility | read on demand, before touching that area; write when a rule needs its reasoning kept |
-| `docs/` | how-to and reference for a person using this package | read when the task is user-facing; write in the same commit as the change |
-| `README.md` | the first read, for a person | write alongside `docs/` |
+| `README.md` | the first read, for a person | write in the same commit as the change |
 
-- **One home per fact.** State the rule here, keep the reasoning in `.agentDocs/` and link it — never both.
+- **One home per fact.** State the rule here and leave the reasoning to the commit message.
 - **A dead pointer is a bug.** If the target is gone, delete the pointer rather than leave it.
 - Move depth behind a pointer once a section outgrows a screen or two; keep the rule inline.
 
@@ -74,7 +72,7 @@ pnpm run release:preview  # print the changelog the next release would get
 - **Report the risk with the change** — correctness, security, operational and integration; plus what
   you could not verify and every assumption you made. An unverified claim marked as such beats a
   confident one that is wrong.
-- **Missing recall of this repo?** Read this file, `.agentDocs/` and `git log` before acting, then ask
+- **Missing recall of this repo?** Read this file and `git log` before acting, then ask
   1–3 focused questions rather than guessing at intent.
 - This suite is timing-sensitive — ~32 bare `setTimeout` waits — so confirm a test can fail before trusting it.
 - This is a published package: its consumer-visible surface is part of the risk — a rename or changed default reaches every consumer.
