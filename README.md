@@ -19,6 +19,7 @@
 - **Trailing calls**: with `trailing: true`, the latest queued callback runs once the throttle window has elapsed and the leading callback has settled.
 - **Promise aware**: a key's callback never overlaps its own unfinished promise, unless you clear the key.
   A `debounce` or `countdown` call made while the callback is running gets its own timer and waits for that work, so the last call is not lost. `throttle` drops such calls unless you pass `trailing: true`.
+- **Never early**: a `countdown` called during a `throttle` or leading `debounce` window runs after its own delay, and not before that window ends. It is dropped if a trailing call is already queued.
 - **Errors**: pass `onError` to receive what a callback throws or rejects with. Delayed callbacks run on their own, so without it their errors become unhandled rejections, which stop Node by default.
 
 ## Usage
@@ -76,6 +77,33 @@ function onEdit(doc) {
 Delays are capped at 2147483647 ms (about 24.8 days), the longest a timer supports.
 
 Note: the storage to check the key is set globally, if you use `kontroll` in your library, you should prefix the key with your package name.
+
+## Upgrading from 1.x
+
+- **`key` is required.** It used to default to the callback's source. Calls without one now throw.
+  ```js
+  debounce(500, () => save(doc)) // 1.x
+  debounce(500, () => save(doc), { key: `save-${doc.id}` }) // 2.x
+  ```
+- **`clear` only takes a key.** In plain JS, passing a callback silently clears nothing.
+  ```js
+  clear(callback) // 1.x
+  clear('my-key') // 2.x
+  ```
+- **`debounce` and `countdown` calls made while the key's delayed callback is running are no longer dropped.** They run after it, once their own delay has passed.
+  A callback that schedules itself therefore repeats, even if it is synchronous. To drop such calls as before:
+  ```js
+  debounce(500, save, { key }) // 1.x
+  if (!getInstance(key)?.finishing) // 2.x
+    debounce(500, save, { key })
+  ```
+- **`countdown` calls made during a `throttle` or leading `debounce` window are no longer dropped**, unless a trailing call is queued. They run after their own delay and hold the key until then, so later `throttle` calls are dropped for that long.
+  With `replace: true`, such a call used to run when the window ended, however long its own delay was. To drop calls whenever the key is in use, as before:
+  ```js
+  countdown(1000, save, { key }) // 1.x
+  if (!getInstance(key)) // 2.x
+    countdown(1000, save, { key })
+  ```
 
 ## Releasing
 

@@ -267,6 +267,7 @@ export interface KontrollDebounceOptions extends KontrollBaseOptions {
  * Creates a timer that will execute the callback upon finish, calls while the timer haven't finished recreates the timer.
  * 
  * A call while the callback is running also creates a timer, and waits for that work, so the last call always runs.
+ * A callback that debounces itself therefore repeats.
  * 
  * If `options.leading`, execute callback immediately for initial call.
  * 
