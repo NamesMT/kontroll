@@ -1,6 +1,32 @@
 # Changelog
 
 
+## v1.2.4
+
+[compare changes](https://github.com/NamesMT/kontroll/compare/v1.2.3...v1.2.4)
+
+### 🩹 Fixes
+
+- Stop leading debounce from overlapping async work ([b0f595f](https://github.com/NamesMT/kontroll/commit/b0f595f))
+- Report a rejected leading call only once ([07c5d37](https://github.com/NamesMT/kontroll/commit/07c5d37))
+- Keep different bound functions on separate default keys ([567788b](https://github.com/NamesMT/kontroll/commit/567788b))
+- Cap delays that are too long for a timer instead of firing at once ([952a3f3](https://github.com/NamesMT/kontroll/commit/952a3f3))
+- Stop a replaced countdown from overlapping leading work on its key ([0e29dfb](https://github.com/NamesMT/kontroll/commit/0e29dfb))
+
+### 📖 Documentation
+
+- Correct the README sample and state what the default key, async calls and errors do ([18df6a2](https://github.com/NamesMT/kontroll/commit/18df6a2))
+- Fix a typo and remove dead pointers ([cc43ea5](https://github.com/NamesMT/kontroll/commit/cc43ea5))
+
+### 🤖 CI
+
+- Check npm provenance metadata and support guarded publish-only retries ([49c33d5](https://github.com/NamesMT/kontroll/commit/49c33d5))
+- Update Node actions and limit checkout credentials to read-only fetches ([9c2e0a6](https://github.com/NamesMT/kontroll/commit/9c2e0a6))
+
+### ❤️ Contributors
+
+- Trung Dang ([@NamesMT](https://github.com/NamesMT))
+
 ## v1.2.3
 
 [compare changes](https://github.com/NamesMT/kontroll/compare/v1.2.1...v1.2.3)
