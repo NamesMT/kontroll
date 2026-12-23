@@ -16,7 +16,7 @@
   Clearing a running callback does not interrupt it. You can reuse its key immediately without the old callback cancelling the new timer.
   A returned clearer only cancels its own timer. Use `clear(key)` to cancel the current timer after rescheduling.
 - **Trailing calls**: with `trailing: true`, the latest queued callback runs once the throttle window has elapsed and the leading callback has settled.
-- **Promise aware**: a key's callback never overlaps its own unfinished promise.
+- **Promise aware**: a key's callback never overlaps its own unfinished promise, unless you clear the key.
   Once a delayed callback is running, `debounce` and `countdown` calls on its key are dropped, not queued. If the last call must not be lost, use `throttle` with `trailing: true`.
 - **Errors**: delayed callbacks run on their own, so nothing can catch what they throw or reject with. It becomes an unhandled rejection, which stops Node by default. Handle errors inside the callback.
 

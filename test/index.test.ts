@@ -345,6 +345,18 @@ describe('leading debounce with async work', () => {
     expect(next).not.toHaveBeenCalled()
   })
 
+  it('waits for the leading work before a countdown replacement', async () => {
+    const work = Promise.withResolvers<void>()
+    const next = vi.fn()
+    throttle(5, () => work.promise, { key })
+    countdown(5, next, { key, replace: true })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(next).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(next).toHaveBeenCalledOnce()
+  })
+
   it('runs a later call synchronously with the timer after synchronous leading work', () => {
     const next = vi.fn()
     debounce(5, () => {}, { key, leading: true })
