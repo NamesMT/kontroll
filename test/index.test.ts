@@ -598,6 +598,32 @@ describe('countdown during a window', () => {
   })
 })
 
+describe('a callback that debounces itself', () => {
+  const key = Symbol('self')
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => {
+    clear(key)
+    vi.useRealTimers()
+  })
+
+  it('repeats', async () => {
+    const callback = vi.fn(() => { debounce(5, callback, { key }) })
+    debounce(5, callback, { key })
+    await vi.advanceTimersByTimeAsync(15)
+    expect(callback).toHaveBeenCalledTimes(3)
+  })
+
+  it('runs once with the documented `finishing` guard', async () => {
+    const callback = vi.fn(() => {
+      if (!getInstance(key)?.finishing)
+        debounce(5, callback, { key })
+    })
+    debounce(5, callback, { key })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(callback).toHaveBeenCalledOnce()
+  })
+})
+
 it('always exposes a callback, which for a throttle window waits for the leading work', async () => {
   const key = Symbol('callback')
   const work = Promise.withResolvers<void>()
