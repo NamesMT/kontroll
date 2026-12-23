@@ -1,7 +1,7 @@
 # AGENTS.md
 
 `kontroll` ("control") is a tiny, ESM-only TypeScript library of function-behavior controls —
-`debounce`, `countdown`, `throttle` (limit) — plus `clear` and `getInstance`. Node >= 22, zero
+`debounce`, `countdown`, `throttle` (limit) — plus `clear`, `flush` and `getInstance`. Node >= 22, zero
 dependencies, built with [tsdown](https://github.com/rolldown/tsdown), tested with
 [Vitest](https://vitest.dev); published to npm as `kontroll`.
 

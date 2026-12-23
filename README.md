@@ -15,6 +15,7 @@
 - **Clearable**: you can stop pending timers by calling the returned clearer function or use the `clear(key)` function.
   Clearing a running callback does not interrupt it. You can reuse its key immediately without the old callback cancelling the new timer.
   A returned clearer only cancels its own timer. Use `clear(key)` to cancel the current timer after rescheduling.
+- **Flushable**: `await flush(key)` runs the pending call now and waits for its work, for example before a page or process ends.
 - **Trailing calls**: with `trailing: true`, the latest queued callback runs once the throttle window has elapsed and the leading callback has settled.
 - **Promise aware**: a key's callback never overlaps its own unfinished promise, unless you clear the key.
   A `debounce` or `countdown` call made while the callback is running gets its own timer and waits for that work, so the last call is not lost. `throttle` drops such calls unless you pass `trailing: true`.
@@ -42,6 +43,7 @@ import {
   clear,
   countdown, // Can be understand as throttle no leading (execute at end of throttle instead of lead)
   debounce,
+  flush,
   getInstance,
   throttle,
 } from 'kontroll'
@@ -54,6 +56,8 @@ const clearDebounce = debounce(1000, createDoSum(3, 4), { key: 34, leading: fals
 const resetThrottle = throttle(1000, createDoSum(5, 6), { key: 'limited', trailing: false })
 
 const debounceInstance = getInstance(34) // { timer: Timeout, callback: <fn> }, plus `finishing: true` once the callback is running
+
+await flush(34) // runs the debounced call now, without waiting for the timer
 ```
 
 ## **Notice**
