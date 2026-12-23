@@ -52,18 +52,6 @@ describe.concurrent('basic', async () => {
     expect(maybeIncreased).toBe(shadowValue)
   })
 
-  // Try to increase but clear the timer using `clear()`
-  it('should clear() via callback', async () => {
-    let maybeIncreased = 1
-    const increase = () => ++maybeIncreased
-
-    const shadowValue = maybeIncreased
-    countdown(100, increase)
-    clear(increase)
-    await setTimeout(100)
-    expect(maybeIncreased).toBe(shadowValue)
-  })
-
   it('should clear() via key', async () => {
     let maybeIncreased = 1
     const increase = () => ++maybeIncreased
@@ -402,26 +390,12 @@ describe('leading rejections', () => {
   })
 })
 
-describe('derived keys', () => {
-  afterEach(() => { vi.useRealTimers() })
-
-  it('times different bound functions separately', () => {
-    vi.useFakeTimers()
-    const calls: string[] = []
-    function save() { calls.push('save') }
-    function load() { calls.push('load') }
-    debounce(5, save.bind(null))
-    debounce(5, load.bind(null))
-    debounce(5, load.bind(null))
-    const removed = load.bind(null)
-    vi.advanceTimersByTime(5)
-    expect(calls).toEqual(['save', 'load'])
-
-    debounce(5, removed)
-    clear(removed)
-    vi.advanceTimersByTime(5)
-    expect(calls).toEqual(['save', 'load'])
-  })
+it.each([countdown, debounce, throttle])('$name rejects a missing key', (control) => {
+  const callback = vi.fn()
+  // @ts-expect-error `key` is required
+  expect(() => control(1, callback, {})).toThrow('`key` is required')
+  expect(() => control(1, callback, { key: undefined! })).toThrow('`key` is required')
+  expect(callback).not.toHaveBeenCalled()
 })
 
 describe('long delays', () => {

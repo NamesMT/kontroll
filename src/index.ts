@@ -18,18 +18,19 @@ export interface KontrollInstance {
 
 const keyStore: KontrollStore = Object.create(null)
 
-function deriveKey(callback: Fn): string {
-  const source = callback.toString()
-  // Every bound function has the same source, so only the name tells them apart.
-  return /\{\s*\[native code\]\s*\}$/.test(source) ? `${callback.name}:${source}` : source
+/** A missing key would silently merge every caller that forgot it, so plain JS callers get an error too. */
+function assertKey(key: keyof KontrollStore) {
+  if (key === undefined || key === null)
+    throw new TypeError('[kontroll] `key` is required')
 }
 
-export function clear(callback: Fn): void
-export function clear(key: keyof KontrollStore): void
-export function clear(keyable: Fn | keyof KontrollStore) {
-  const key = typeof keyable === 'function' ? deriveKey(keyable) : keyable
-  if (keyStore[key]) {
-    clearTimeout(keyStore[key].timer)
+/**
+ * Cancels the pending timer for the given key. A callback that is already running is not interrupted.
+ */
+export function clear(key: keyof KontrollStore): void {
+  const instance = getInstance(key)
+  if (instance) {
+    clearTimeout(instance.timer)
     delete keyStore[key]
   }
 }
@@ -107,11 +108,11 @@ function createTimeout(ms: number, callback: Fn, key: keyof KontrollStore, after
 
 export interface KontrollBaseOptions {
   /**
-   * Calls with the same key share one timer. Set it: the default merges every callback that has the same source,
-   * whatever variables it captures and whichever control it is passed to.
-   * @default string // source of the inputted callback, plus its name for bound functions
+   * Calls with the same key share one timer, whichever control they are passed to.
+   *
+   * Use one key per thing being controlled, such as `save-${documentId}`.
    */
-  key?: keyof KontrollStore
+  key: keyof KontrollStore
 }
 
 export interface KontrollCountdownOptions extends KontrollBaseOptions {
@@ -132,7 +133,7 @@ export interface KontrollCountdownOptions extends KontrollBaseOptions {
  * ```
  * countdown(1000, doSum(1), { key: 'eg' })
  * // 500ms passed
- * countdown(1000, doSum(2))
+ * countdown(1000, doSum(2), { key: 'eg' })
  * // 500ms passed
  * // Result: 1
  * ```
@@ -141,14 +142,15 @@ export interface KontrollCountdownOptions extends KontrollBaseOptions {
  * 
  * Example with `options.replace=true`:
  * ```
- * countdown(1000, doSum(1))
+ * countdown(1000, doSum(1), { key: 'eg' })
  * // 500ms passed
- * countdown(1000, doSum(2), { replace: true })
+ * countdown(1000, doSum(2), { key: 'eg', replace: true })
  * // 500ms passed
  * // Result: 2
  * ```
  */
-export function countdown(ms: number, callback: Fn, { key = deriveKey(callback), replace }: KontrollCountdownOptions = {}) {
+export function countdown(ms: number, callback: Fn, { key, replace }: KontrollCountdownOptions) {
+  assertKey(key)
   const current = getInstance(key)
   if (current) {
     if (replace) {
@@ -178,9 +180,9 @@ export interface KontrollDebounceOptions extends KontrollBaseOptions {
  * 
  * Example:
  * ```
- * debounce(1000, doSum(1))
+ * debounce(1000, doSum(1), { key: 'eg' })
  * // 500ms passed
- * debounce(1000, doSum(2))
+ * debounce(1000, doSum(2), { key: 'eg' })
  * // 1000ms passed
  * // Result: 2
  * ```
@@ -189,17 +191,18 @@ export interface KontrollDebounceOptions extends KontrollBaseOptions {
  * 
  * Example with `options.leading`:
  * ```
- * debounce(1000, doSum(1), { leading: true })
+ * debounce(1000, doSum(1), { key: 'eg', leading: true })
  * // Result: 1
  * // 500ms passed
- * debounce(1000, doSum(2), { leading: true }) // leading doesn't matter anymore in this timer scope
+ * debounce(1000, doSum(2), { key: 'eg', leading: true }) // leading doesn't matter anymore in this timer scope
  * // 500ms passed
- * debounce(1000, doSum(3))
+ * debounce(1000, doSum(3), { key: 'eg' })
  * // 1000ms passed
  * // Result: 3
  * ```
  */
-export function debounce(ms: number, callback: Fn, { key = deriveKey(callback), leading }: KontrollDebounceOptions = {}) {
+export function debounce(ms: number, callback: Fn, { key, leading }: KontrollDebounceOptions) {
+  assertKey(key)
   const current: KontrollInstance | undefined = keyStore[key]
   if (current?.finishing)
     return createClearFn(key)
@@ -232,10 +235,10 @@ export interface KontrollThrottleOptions extends KontrollBaseOptions {
  * 
  * Example:
  * ```
- * throttle(1000, doSum(1))
+ * throttle(1000, doSum(1), { key: 'eg' })
  * // Result: 1
  * // 500ms passed
- * throttle(1000, doSum(2))
+ * throttle(1000, doSum(2), { key: 'eg' })
  * // 9999ms passed
  * // (Nothing)
  * ```
@@ -244,20 +247,21 @@ export interface KontrollThrottleOptions extends KontrollBaseOptions {
  * 
  * Example with `options.trailing`:
  * ```
- * throttle(1000, doSum(1))
+ * throttle(1000, doSum(1), { key: 'eg' })
  * // Result: 1
  * // 500ms passed
- * throttle(1000, doSum(2), { trailing: true })
+ * throttle(1000, doSum(2), { key: 'eg', trailing: true })
  * // 500ms passed
  * // Result: 2
  * // A timer is also created, so calls after that are still dropped:
- * throttle(1000, doSum(3))
+ * throttle(1000, doSum(3), { key: 'eg' })
  * // 9999ms passed
  * // (Nothing)
  * ```
  * 
  */
-export function throttle(ms: number, callback: Fn, { key = deriveKey(callback), trailing }: KontrollThrottleOptions = {}) {
+export function throttle(ms: number, callback: Fn, { key, trailing }: KontrollThrottleOptions) {
+  assertKey(key)
   if (keyStore[key]) {
     if (trailing)
       keyStore[key].trailing = [throttle, ms, callback, { key }]

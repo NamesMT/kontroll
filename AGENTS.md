@@ -101,8 +101,7 @@ GitHub release and npm publish. One-time trusted-publisher setup is in the READM
 
 ## Gotchas
 
-- The timer store is a module-global keyed by `options.key`, defaulting to `callback.toString()`
-  (plus the name for bound functions): callbacks with identical bodies share one timer, and the store persists across imports.
+- The timer store is a module-global keyed by the required `options.key`, and persists across imports.
 - `debounce(..., { leading: true })` only fires early on the first call — it forwards to `throttle`, whose timer then governs the window. A later call waits for unfinished leading work (`after`) and is not `finishing` until then.
 - `countdown`'s `replace` swaps the pending callback but keeps the original deadline; the timer is not restarted.
 - While an async callback is in flight the key is marked `finishing`: further calls do not execute immediately. A trailing throttle can still update the queued callback until settlement. Returned clearers belong to one timer instance.
