@@ -411,3 +411,15 @@ describe('derived keys', () => {
     expect(calls).toEqual(['save', 'load'])
   })
 })
+
+describe('long delays', () => {
+  const key = Symbol('long')
+  afterEach(() => { clear(key) })
+
+  it.each([3_000_000_000, Number.POSITIVE_INFINITY])('does not fire a %d ms timer at once', async (ms) => {
+    const callback = vi.fn()
+    countdown(ms, callback, { key })
+    await setTimeout(20)
+    expect(callback).not.toHaveBeenCalled()
+  })
+})

@@ -91,9 +91,12 @@ async function finish(key: keyof KontrollStore, instance: KontrollInstance) {
   }
 }
 
+/** Longest delay timers support, about 24.8 days. Anything above it would fire at once. */
+const MAX_DELAY = 2 ** 31 - 1
+
 function createTimeout(ms: number, callback: Fn, key: keyof KontrollStore, after?: Promise<void>) {
   const instance: KontrollInstance = {
-    timer: setTimeout(() => { finish(key, instance) }, ms),
+    timer: setTimeout(() => { finish(key, instance) }, Math.min(ms, MAX_DELAY)),
     callback,
     after,
   }
