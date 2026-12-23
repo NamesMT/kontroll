@@ -149,9 +149,12 @@ export interface KontrollCountdownOptions extends KontrollBaseOptions {
  * ```
  */
 export function countdown(ms: number, callback: Fn, { key = deriveKey(callback), replace }: KontrollCountdownOptions = {}) {
-  if (keyStore[key]) {
-    if (replace)
-      keyStore[key].callback = callback
+  const current = getInstance(key)
+  if (current) {
+    if (replace) {
+      current.callback = callback
+      current.after ??= current.running
+    }
 
     return createClearFn(key)
   }
