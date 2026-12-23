@@ -43,7 +43,7 @@ export function clear(keyable: Fn | keyof KontrollStore) {
  * 
  * Example
  * ```
- * debounce(1, async => await sleep(1000), { key: '1sec' })
+ * debounce(1, async () => await sleep(1000), { key: '1sec' })
  * // 500ms passed
  * getInstance('1sec')
  * // Result: `KontrollInstance` ({ timer: Timeout, callback: <fn>, finishing: true })

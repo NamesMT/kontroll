@@ -10,14 +10,15 @@
 
 ## Features
 
-- **100% coverage!**
 - **Self-explained**: for real, every functions and options have TSDoc comments to explain their behavior plus examples at a **hover** *(based on your IDE)*, apart from the already intuitive logic path.
   - [![jsDocs.io][jsDocs-src]][jsDocs-href]
 - **Clearable**: you can stop pending timers by calling the returned clearer function or use the `clear(key)` function.
   Clearing a running callback does not interrupt it. You can reuse its key immediately without the old callback cancelling the new timer.
   A returned clearer only cancels its own timer. Use `clear(key)` to cancel the current timer after rescheduling.
 - **Trailing calls**: with `trailing: true`, the latest queued callback runs once the throttle window has elapsed and the leading callback has settled.
-- **Promise aware**: avoid duplicated call if your promise haven't settled.
+- **Promise aware**: a key's callback never overlaps its own unfinished promise.
+  Once a delayed callback is running, `debounce` and `countdown` calls on its key are dropped, not queued. If the last call must not be lost, use `throttle` with `trailing: true`.
+- **Errors**: delayed callbacks run on their own, so nothing can catch what they throw or reject with. It becomes an unhandled rejection, which stops Node by default. Handle errors inside the callback.
 
 ## Usage
 
@@ -46,13 +47,13 @@ import {
 } from 'kontroll'
 
 const doSum = (...numbers) => console.log(numbers.reduce((acc, cur) => acc + cur, 0))
-const createDoSum = (...numbers) => () => doSum(numbers)
+const createDoSum = (...numbers) => () => doSum(...numbers)
 
 const clearCountdown = countdown(1000, createDoSum(1, 2), { key: 'defined', replace: false })
 const clearDebounce = debounce(1000, createDoSum(3, 4), { key: 34, leading: false })
 const resetThrottle = throttle(1000, createDoSum(5, 6), { trailing: false })
 
-const debounceInstance = getInstance(34) // { timer: Timeout, callback: <fn>, finishing: false }
+const debounceInstance = getInstance(34) // { timer: Timeout, callback: <fn> }, plus `finishing: true` once the callback is running
 ```
 
 ## **Notice**
@@ -61,9 +62,12 @@ const debounceInstance = getInstance(34) // { timer: Timeout, callback: <fn>, fi
 
 Kontroll follows a key-first strategy, as long as things share the same key, they share the same timer.
 
-If a `options.key` is not present, key are taken as `callback.toString()`.
+If a `options.key` is not present, key are taken as `callback.toString()` (plus the function's name for bound functions).
 
-*While `kontroll` supports a key-less usage, its recommended to set your key for production code, for better performance and expected behavior.*
+**Set a key in production code.** Without one, unrelated calls can silently replace or drop each other:
+- the same closure created for two users, documents or requests shares one timer; use a key per entity instead, like `{ key: messageId }`.
+- the same method bound to two objects shares one timer.
+- `debounce(fn)` and `throttle(fn)` share one timer.
 
 The following cases are debounced as their callback body is the same:
 ```js
@@ -85,6 +89,8 @@ debounce(1000, () => console.log('hello'))
 The automated key are different for the two calls (because they have different callback body), so they are timed separately.
 
 In you wish them to have the same timer, you can manually set `options.key` like: `debounce(1000, () => {}, { key: 'KEY' })`
+
+Delays are capped at 2147483647 ms (about 24.8 days), the longest a timer supports.
 
 Note: the storage to check the key is set globally, if you use `kontroll` in your library, you should prefix the key with your package name.
 
