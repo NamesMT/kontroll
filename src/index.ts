@@ -7,12 +7,14 @@ export interface KontrollStore {
 
 export interface KontrollInstance {
   timer: ReturnType<typeof setTimeout>
-  callback: Fn<any | Promise<any>>
+  /** Runs when the timer ends. Not set for a throttle window with nothing to run. */
+  callback?: Fn<any | Promise<any>>
   trailing?: [FnWithArgs, ...any]
+  /** The timer ended and the callback is running. */
   finishing?: boolean
-  /** Settles, never rejects, once this instance's leading call is done. */
+  /** Settles, never rejects, once this instance's own running callback is done. */
   running?: Promise<void>
-  /** Leading work of the instance this one replaced, the callback waits for it. */
+  /** Work started by earlier calls, the callback waits for it. */
   after?: Promise<void>
 }
 
@@ -38,7 +40,8 @@ export function clear(key: keyof KontrollStore): void {
 /**
  * Returns the {@link KontrollInstance} for the given key, if exists.
  * 
- * Could be useful to check if a promise is executing and not settled.
+ * Could be useful to check if a promise is executing and not settled: `finishing` is set while the callback runs.
+ * Once a later call has taken over the key, `after` is set instead.
  * 
  * ---
  * 
@@ -63,10 +66,14 @@ function createClearFn(key: keyof KontrollStore): KontrollClearer {
   }
 }
 
-function createSignal() {
+/** Marks the instance as running until the returned function is called. */
+function markRunning(instance: KontrollInstance) {
   let resolve!: () => void
-  const promise = new Promise<void>((r) => { resolve = r })
-  return { promise, resolve }
+  instance.running = new Promise<void>((r) => { resolve = r })
+  return () => {
+    instance.running = undefined
+    resolve()
+  }
 }
 
 async function finish(key: keyof KontrollStore, instance: KontrollInstance) {
@@ -78,10 +85,13 @@ async function finish(key: keyof KontrollStore, instance: KontrollInstance) {
   }
 
   instance.finishing = true
+  // Set before user code runs, so that a callback scheduling itself again waits for its own end.
+  const settle = instance.callback ? markRunning(instance) : undefined
   try {
-    await instance.callback()
+    await (instance.callback ? instance.callback() : instance.running)
   }
   finally {
+    settle?.()
     // A cleared key may already belong to a different timer.
     if (keyStore[key] === instance) {
       const trailing = instance.trailing
@@ -95,7 +105,7 @@ async function finish(key: keyof KontrollStore, instance: KontrollInstance) {
 /** Longest delay timers support, about 24.8 days. Anything above it would fire at once. */
 const MAX_DELAY = 2 ** 31 - 1
 
-function createTimeout(ms: number, callback: Fn, key: keyof KontrollStore, after?: Promise<void>) {
+function createTimeout(ms: number, callback: Fn | undefined, key: keyof KontrollStore, after?: Promise<void>) {
   const instance: KontrollInstance = {
     timer: setTimeout(() => { finish(key, instance) }, Math.min(ms, MAX_DELAY)),
     callback,
@@ -125,7 +135,8 @@ export interface KontrollCountdownOptions extends KontrollBaseOptions {
 /**
  * Countdown for a period of ms then execute the first/replaced callback, based on `options.replace`.
  * 
- * Calls while the timer haven't finished are dropped.
+ * Calls while the timer haven't finished are dropped. A call while the callback is running starts a new countdown,
+ * which also waits for that work.
  * 
  * ---
  * 
@@ -152,8 +163,8 @@ export interface KontrollCountdownOptions extends KontrollBaseOptions {
 export function countdown(ms: number, callback: Fn, { key, replace }: KontrollCountdownOptions) {
   assertKey(key)
   const current = getInstance(key)
-  if (current) {
-    if (replace) {
+  if (current && !current.finishing) {
+    if (replace || !current.callback) {
       current.callback = callback
       current.after ??= current.running
     }
@@ -161,7 +172,7 @@ export function countdown(ms: number, callback: Fn, { key, replace }: KontrollCo
     return createClearFn(key)
   }
 
-  return createTimeout(ms, callback, key)
+  return createTimeout(ms, callback, key, current?.running)
 }
 
 export interface KontrollDebounceOptions extends KontrollBaseOptions {
@@ -173,6 +184,8 @@ export interface KontrollDebounceOptions extends KontrollBaseOptions {
 }
 /**
  * Creates a timer that will execute the callback upon finish, calls while the timer haven't finished recreates the timer.
+ * 
+ * A call while the callback is running also creates a timer, and waits for that work, so the last call always runs.
  * 
  * If `options.leading`, execute callback immediately for initial call.
  * 
@@ -203,9 +216,7 @@ export interface KontrollDebounceOptions extends KontrollBaseOptions {
  */
 export function debounce(ms: number, callback: Fn, { key, leading }: KontrollDebounceOptions) {
   assertKey(key)
-  const current: KontrollInstance | undefined = keyStore[key]
-  if (current?.finishing)
-    return createClearFn(key)
+  const current = getInstance(key)
 
   // if no pending call and leading: true, execute function immediately
   if (!current && leading)
@@ -270,14 +281,8 @@ export function throttle(ms: number, callback: Fn, { key, trailing }: KontrollTh
   }
 
   // Reserve the key before calling user code, which may re-enter or clear it.
-  const { promise, resolve } = createSignal()
-  const cancel = createTimeout(ms, () => promise, key)
-  const instance = getInstance(key)!
-  instance.running = promise
-  const settle = () => {
-    instance.running = undefined
-    resolve()
-  }
+  const cancel = createTimeout(ms, undefined, key)
+  const settle = markRunning(getInstance(key)!)
   let result: unknown
   try {
     result = callback()
