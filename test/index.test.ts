@@ -382,6 +382,14 @@ describe('leading rejections', () => {
     expect(report).toHaveBeenCalledOnce()
   })
 
+  it('reports what a trailing call throws, and releases the key', async () => {
+    throttle(5, () => {}, { key })
+    throttle(5, () => { throw new Error('trailing') }, { key, trailing: true })
+    await setTimeout(50)
+    expect(report).toHaveBeenCalledOnce()
+    expect(getInstance(key)).toBeUndefined()
+  })
+
   it('reports a leading rejection after the key was cleared', async () => {
     throttle(30, async () => {
       await setTimeout(5)
@@ -504,5 +512,52 @@ describe('calls received during async work', () => {
     countdown(5, poll, { key })
     await vi.advanceTimersByTimeAsync(200)
     expect(runs).toBe(3)
+  })
+})
+
+describe('onError', () => {
+  const key = Symbol('onError')
+  const error = new Error('failed')
+  const onError = vi.fn()
+  beforeEach(() => {
+    vi.useFakeTimers()
+    onError.mockClear()
+  })
+  afterEach(() => {
+    clear(key)
+    vi.useRealTimers()
+  })
+  const rejects = async () => { throw error }
+  const throws = () => { throw error }
+
+  // An unhandled rejection fails the run, so these also check that nothing else reports the error.
+  it.each([
+    ['countdown', countdown, rejects],
+    ['countdown', countdown, throws],
+    ['debounce', debounce, rejects],
+    ['debounce', debounce, throws],
+    ['throttle', throttle, rejects],
+    ['throttle', throttle, throws],
+  ] as const)('%s passes on what the callback throws', async (_, control, callback) => {
+    control(5, callback, { key, onError })
+    await vi.advanceTimersByTimeAsync(5)
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error)
+    expect(getInstance(key)).toBeUndefined()
+  })
+
+  it('covers leading and trailing calls', async () => {
+    debounce(5, rejects, { key, onError, leading: true })
+    throttle(5, throws, { key, onError, trailing: true })
+    await vi.advanceTimersByTimeAsync(5)
+    expect(onError).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses the handler given with the callback that ran', async () => {
+    const replaced = vi.fn()
+    countdown(5, rejects, { key, onError: replaced })
+    countdown(5, rejects, { key, onError, replace: true })
+    await vi.advanceTimersByTimeAsync(5)
+    expect(replaced).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledOnce()
   })
 })
