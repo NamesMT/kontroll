@@ -19,6 +19,8 @@ export interface KontrollInstance {
   running?: Promise<void>
   /** Work started by earlier calls, the callback waits for it. */
   after?: Promise<void>
+  /** Set once the timer ended or was flushed, settles when the instance is done. */
+  finished?: Promise<void>
 }
 
 const keyStore: KontrollStore = Object.create(null)
@@ -93,7 +95,17 @@ function startTrailing([control, ...args]: [FnWithArgs, ...any]) {
   }
 }
 
-async function finish(key: keyof KontrollStore, instance: KontrollInstance) {
+function finish(key: keyof KontrollStore, instance: KontrollInstance) {
+  if (!instance.finished) {
+    // Set before user code runs, so that a callback flushing its own key does not start itself again.
+    let resolve!: () => void
+    instance.finished = new Promise<void>((r) => { resolve = r })
+    runInstance(key, instance).then(resolve)
+  }
+  return instance.finished
+}
+
+async function runInstance(key: keyof KontrollStore, instance: KontrollInstance) {
   if (instance.after) {
     await instance.after
     // Cleared or replaced while waiting.
@@ -138,6 +150,36 @@ function createTimeout(ms: number, callback: Fn | undefined, { key, onError }: K
   keyStore[key] = instance
 
   return createClearFn(key)
+}
+
+/**
+ * Runs the pending call for the given key now instead of when its timer ends, and waits until its work is done.
+ *
+ * Also covers a queued `trailing` call and work that is already running. A throttle window with nothing queued stays open.
+ * A newer call can still replace the flushed one while it waits for earlier work; it keeps its own timer.
+ *
+ * The promise never rejects, use `options.onError` to receive errors. Do not await it inside the key's own callback.
+ *
+ * ---
+ *
+ * Example
+ * ```
+ * debounce(1000, save, { key: 'eg' })
+ * await flush('eg')
+ * // Result: saved, without waiting for the 1000ms
+ * ```
+ */
+export async function flush(key: keyof KontrollStore): Promise<void> {
+  const instance = getInstance(key)
+  if (!instance)
+    return
+
+  if (instance.callback || instance.trailing || instance.finished) {
+    clearTimeout(instance.timer)
+    await finish(key, instance)
+  }
+  // The window's leading call, or the trailing call that has just started.
+  await getInstance(key)?.running
 }
 
 export interface KontrollBaseOptions {

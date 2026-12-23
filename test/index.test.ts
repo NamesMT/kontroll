@@ -1,5 +1,6 @@
+import type { Mock } from 'vitest'
 import { setTimeout } from 'node:timers/promises'
-import { clear, countdown, debounce, getInstance, throttle } from '#src/index.js'
+import { clear, countdown, debounce, flush, getInstance, throttle } from '#src/index.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Note: JS timers are not 100% accurate, so the tests use generous wait margins
@@ -559,5 +560,115 @@ describe('onError', () => {
     await vi.advanceTimersByTimeAsync(5)
     expect(replaced).not.toHaveBeenCalled()
     expect(onError).toHaveBeenCalledOnce()
+  })
+})
+
+describe('flush', () => {
+  const key = Symbol('flush')
+  let work: PromiseWithResolvers<void>
+  let flushed: Mock<() => void>
+  beforeEach(() => {
+    vi.useFakeTimers()
+    work = Promise.withResolvers<void>()
+    flushed = vi.fn()
+  })
+  afterEach(() => {
+    clear(key)
+    vi.useRealTimers()
+  })
+
+  it.each([countdown, debounce])('runs a pending $name now and waits for its work', async (control) => {
+    const callback = vi.fn(() => work.promise)
+    control(1000, callback, { key })
+    flush(key).then(flushed)
+    flush(key)
+    expect(callback).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flushed).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(flushed).toHaveBeenCalledOnce()
+    expect(callback).toHaveBeenCalledOnce()
+    expect(getInstance(key)).toBeUndefined()
+  })
+
+  it('waits for running work, then for the call queued behind it', async () => {
+    const next = Promise.withResolvers<void>()
+    const callback = vi.fn(() => next.promise)
+    debounce(5, () => work.promise, { key })
+    await vi.advanceTimersByTimeAsync(5)
+    debounce(1000, callback, { key })
+    flush(key).then(flushed)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(callback).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(callback).toHaveBeenCalledOnce()
+    expect(flushed).not.toHaveBeenCalled()
+    next.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flushed).toHaveBeenCalledOnce()
+  })
+
+  it('runs a queued trailing call once the leading work is done, and waits for it', async () => {
+    const next = Promise.withResolvers<void>()
+    const callback = vi.fn(() => next.promise)
+    throttle(1000, () => work.promise, { key })
+    throttle(1000, callback, { key, trailing: true })
+    flush(key).then(flushed)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(callback).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(callback).toHaveBeenCalledOnce()
+    expect(flushed).not.toHaveBeenCalled()
+    next.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flushed).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a throttle window with nothing queued open', async () => {
+    const dropped = vi.fn()
+    throttle(1000, () => work.promise, { key })
+    flush(key).then(flushed)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flushed).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flushed).toHaveBeenCalledOnce()
+    throttle(1000, dropped, { key })
+    expect(dropped).not.toHaveBeenCalled()
+  })
+
+  it('waits for work that outlived its timer', async () => {
+    debounce(5, () => work.promise, { key })
+    await vi.advanceTimersByTimeAsync(5)
+    flush(key).then(flushed)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flushed).not.toHaveBeenCalled()
+    work.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flushed).toHaveBeenCalledOnce()
+  })
+
+  it('does not reject, errors go to onError', async () => {
+    const onError = vi.fn()
+    debounce(5, async () => { throw new Error('failed') }, { key, onError })
+    await expect(flush(key)).resolves.toBeUndefined()
+    expect(onError).toHaveBeenCalledOnce()
+  })
+
+  it('does not run a callback again when it flushes its own key', async () => {
+    const callback = vi.fn(() => {
+      if (callback.mock.calls.length < 3)
+        flush(key)
+    })
+    debounce(5, callback, { key })
+    await vi.advanceTimersByTimeAsync(5)
+    expect(callback).toHaveBeenCalledOnce()
+  })
+
+  it('does nothing for an unknown key', async () => {
+    await expect(flush(key)).resolves.toBeUndefined()
   })
 })
