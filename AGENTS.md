@@ -104,6 +104,7 @@ GitHub release and npm publish. One-time trusted-publisher setup is in the READM
 - The timer store is a module-global keyed by the required `options.key`, and persists across imports.
 - `debounce(..., { leading: true })` only fires early on the first call — it forwards to `throttle`, whose timer then governs the window.
 - `countdown`'s `replace` swaps the pending callback but keeps the original deadline; the timer is not restarted.
+- A throttle window with nothing to run has `windowEnd` set. A `countdown` takes such a window over, so it must not run before `windowEnd` or its own delay.
 - A `debounce` or `countdown` call received while a callback is running takes over the key with a new instance, whose `after` is
   the running work. Always pass that promise on when replacing an instance, or async callbacks overlap. Returned clearers belong to one timer instance.
 - `dist/` and `coverage/` are gitignored build output, never committed; ignored files do not trip the
