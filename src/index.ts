@@ -18,10 +18,16 @@ export interface KontrollInstance {
 
 const keyStore: KontrollStore = Object.create(null)
 
+function deriveKey(callback: Fn): string {
+  const source = callback.toString()
+  // Every bound function has the same source, so only the name tells them apart.
+  return /\{\s*\[native code\]\s*\}$/.test(source) ? `${callback.name}:${source}` : source
+}
+
 export function clear(callback: Fn): void
 export function clear(key: keyof KontrollStore): void
 export function clear(keyable: Fn | keyof KontrollStore) {
-  const key = typeof keyable === 'function' ? keyable.toString() : keyable
+  const key = typeof keyable === 'function' ? deriveKey(keyable) : keyable
   if (keyStore[key]) {
     clearTimeout(keyStore[key].timer)
     delete keyStore[key]
@@ -96,11 +102,11 @@ function createTimeout(ms: number, callback: Fn, key: keyof KontrollStore, after
   return createClearFn(key)
 }
 
-// TODO: do .toString() have big performance overhead?, maybe implements a WeakMap?
 export interface KontrollBaseOptions {
   /**
-   * Specify a known key if needed
-   * @default string // .toString() of the inputted callback
+   * Calls with the same key share one timer. Set it: the default merges every callback that has the same source,
+   * whatever variables it captures and whichever control it is passed to.
+   * @default string // source of the inputted callback, plus its name for bound functions
    */
   key?: keyof KontrollStore
 }
@@ -139,7 +145,7 @@ export interface KontrollCountdownOptions extends KontrollBaseOptions {
  * // Result: 2
  * ```
  */
-export function countdown(ms: number, callback: Fn, { key = callback.toString(), replace }: KontrollCountdownOptions = {}) {
+export function countdown(ms: number, callback: Fn, { key = deriveKey(callback), replace }: KontrollCountdownOptions = {}) {
   if (keyStore[key]) {
     if (replace)
       keyStore[key].callback = callback
@@ -187,7 +193,7 @@ export interface KontrollDebounceOptions extends KontrollBaseOptions {
  * // Result: 3
  * ```
  */
-export function debounce(ms: number, callback: Fn, { key = callback.toString(), leading }: KontrollDebounceOptions = {}) {
+export function debounce(ms: number, callback: Fn, { key = deriveKey(callback), leading }: KontrollDebounceOptions = {}) {
   const current: KontrollInstance | undefined = keyStore[key]
   if (current?.finishing)
     return createClearFn(key)
@@ -245,7 +251,7 @@ export interface KontrollThrottleOptions extends KontrollBaseOptions {
  * ```
  * 
  */
-export function throttle(ms: number, callback: Fn, { key = callback.toString(), trailing }: KontrollThrottleOptions = {}) {
+export function throttle(ms: number, callback: Fn, { key = deriveKey(callback), trailing }: KontrollThrottleOptions = {}) {
   if (keyStore[key]) {
     if (trailing)
       keyStore[key].trailing = [throttle, ms, callback, { key }]

@@ -389,3 +389,25 @@ describe('leading rejections', () => {
     expect(report).toHaveBeenCalledOnce()
   })
 })
+
+describe('derived keys', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('times different bound functions separately', () => {
+    vi.useFakeTimers()
+    const calls: string[] = []
+    function save() { calls.push('save') }
+    function load() { calls.push('load') }
+    debounce(5, save.bind(null))
+    debounce(5, load.bind(null))
+    debounce(5, load.bind(null))
+    const removed = load.bind(null)
+    vi.advanceTimersByTime(5)
+    expect(calls).toEqual(['save', 'load'])
+
+    debounce(5, removed)
+    clear(removed)
+    vi.advanceTimersByTime(5)
+    expect(calls).toEqual(['save', 'load'])
+  })
+})
