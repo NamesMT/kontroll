@@ -19,7 +19,7 @@
 - **Trailing calls**: with `trailing: true`, the latest queued callback runs once the throttle window has elapsed and the leading callback has settled.
 - **Promise aware**: a key's callback never overlaps its own unfinished promise, unless you clear the key.
   A `debounce` or `countdown` call made while the callback is running gets its own timer and waits for that work, so the last call is not lost. `throttle` drops such calls unless you pass `trailing: true`.
-- **Never early**: a `countdown` called during a `throttle` or leading `debounce` window runs after its own delay, and not before that window ends. It is dropped if a trailing call is already queued.
+- **Never early**: a `countdown` called during a `throttle` or leading `debounce` window runs after its own delay, and not before that window ends. If a trailing call is already queued, the countdown is dropped, or takes its place with `replace: true`.
 - **Errors**: pass `onError` to receive what a callback throws or rejects with. Delayed callbacks run on their own, so without it their errors become unhandled rejections, which stop Node by default.
 
 ## Usage

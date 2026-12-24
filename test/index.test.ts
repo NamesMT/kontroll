@@ -586,6 +586,29 @@ describe('countdown during a window', () => {
     expect(trailing).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['throttle', 200, 200],
+    ['throttle', 5, 40],
+    ['leading debounce', 200, 200],
+  ])('with replace, takes the place of a trailing call queued in a %s window: %d ms runs after %d ms', async (control, delay, expected) => {
+    const trailing = vi.fn()
+    const next = vi.fn()
+    if (control === 'throttle')
+      throttle(50, () => {}, { key })
+    else
+      debounce(50, () => {}, { key, leading: true })
+    throttle(50, trailing, { key, trailing: true })
+    await vi.advanceTimersByTimeAsync(10)
+    countdown(delay, next, { key, replace: true })
+    await vi.advanceTimersByTimeAsync(expected - 1)
+    expect(next).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(next).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(next).toHaveBeenCalledOnce()
+    expect(trailing).not.toHaveBeenCalled()
+  })
+
   it('does not wait for the timer of a flushed call', async () => {
     const next = vi.fn()
     const work = Promise.withResolvers<void>()

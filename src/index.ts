@@ -194,6 +194,8 @@ export interface KontrollBaseOptions {
 export interface KontrollCountdownOptions extends KontrollBaseOptions {
   /**
    * Replaces the current timed callback, keeping its deadline
+   *
+   * A trailing call queued on a throttle window is replaced by a new countdown, with its own delay.
    * @default false
    */
   replace?: boolean
@@ -235,11 +237,10 @@ export function countdown(ms: number, callback: Fn, options: KontrollCountdownOp
     if (!replace)
       return createClearFn(key)
 
-    if (!current.finishing) {
+    // A pending callback keeps its deadline. A trailing call queued on a window has none, so it is replaced below.
+    if (isPending) {
       current.callback = callback
-      current.windowEnd = undefined
       current.onError = onError
-      current.after ??= current.running
       return createClearFn(key)
     }
   }
