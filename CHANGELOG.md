@@ -1,6 +1,25 @@
 # Changelog
 
 
+## v2.0.1
+
+[compare changes](https://github.com/NamesMT/kontroll/compare/v2.0.0...v2.0.1)
+
+### 🩹 Fixes
+
+- **deps:** Update pnpm to 12.30.1 ([b426751](https://github.com/NamesMT/kontroll/commit/b426751))
+- Wait a day before installing new dependency versions ([c9122a1](https://github.com/NamesMT/kontroll/commit/c9122a1))
+- Give a countdown that replaces a queued trailing call its own delay ([5a9e41c](https://github.com/NamesMT/kontroll/commit/5a9e41c))
+
+### 🤖 CI
+
+- Run release tools from the lockfile and pin actions ([b0586b6](https://github.com/NamesMT/kontroll/commit/b0586b6))
+- Pin the actions of the other workflows ([8b9c566](https://github.com/NamesMT/kontroll/commit/8b9c566))
+
+### ❤️ Contributors
+
+- NamesMT ([@NamesMT](https://github.com/NamesMT))
+
 ## v2.0.0
 
 [compare changes](https://github.com/NamesMT/kontroll/compare/v1.2.4...v2.0.0)
